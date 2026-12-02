@@ -1,0 +1,228 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEAM_LEAD
+  EMPLOYEE
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum NotificationType {
+  PROJECT_ASSIGNED
+  TASK_ASSIGNED
+  TASK_UNASSIGNED
+  MENTION
+  COMMENT
+  DUE_SOON
+  OVERDUE
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  email              String    @unique
+  name               String
+  passwordHash       String
+  role               Role
+  isActive           Boolean   @default(true)
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions      Session[]
+  ledProjects   Project[]       @relation("ProjectLead")
+  memberships   ProjectMember[]
+  assignedTasks Task[]          @relation("TaskAssignee")
+  reportedTasks Task[]          @relation("TaskReporter")
+  comments      TaskComment[]
+  timeEntries   TimeEntry[]
+  notifications Notification[]
+  activities    ActivityLog[]
+}
+
+/// Server-side sessions: the cookie holds a random token, the table holds its SHA-256.
+/// Lets us enforce idle timeout and revoke immediately on deactivation or password reset.
+model Session {
+  id         String   @id
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
+}
+
+model Project {
+  id            String        @id @default(uuid()) @db.Uuid
+  code          String        @unique
+  name          String
+  description   String        @default("")
+  client        String        @default("")
+  priority      Priority      @default(MEDIUM)
+  status        ProjectStatus @default(PLANNING)
+  startDate     DateTime?     @db.Date
+  targetEndDate DateTime?     @db.Date
+  tags          String[]      @default([])
+  leadId        String        @db.Uuid
+  lead          User          @relation("ProjectLead", fields: [leadId], references: [id])
+  taskCounter   Int           @default(0)
+  deletedAt     DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  members    ProjectMember[]
+  columns    KanbanColumn[]
+  tasks      Task[]
+  activities ActivityLog[]
+
+  @@index([leadId])
+}
+
+model ProjectMember {
+  projectId String   @db.Uuid
+  userId    String   @db.Uuid
+  addedAt   DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model KanbanColumn {
+  id        String  @id @default(uuid()) @db.Uuid
+  projectId String  @db.Uuid
+  name      String
+  position  Int
+  wipLimit  Int?
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@index([projectId, position])
+}
+
+model Task {
+  id              String    @id @default(uuid()) @db.Uuid
+  projectId       String    @db.Uuid
+  number          Int
+  columnId        String    @db.Uuid
+  position        Float
+  title           String
+  description     String    @default("")
+  assigneeId      String?   @db.Uuid
+  reporterId      String    @db.Uuid
+  priority        Priority  @default(MEDIUM)
+  labels          String[]  @default([])
+  dueDate         DateTime? @db.Date
+  estimateMinutes Int?
+  /// Set when the assignee was removed from the project; cleared when reassigned.
+  needsAssignee   Boolean   @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  column      KanbanColumn  @relation(fields: [columnId], references: [id])
+  assignee    User?         @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  reporter    User          @relation("TaskReporter", fields: [reporterId], references: [id])
+  comments    TaskComment[]
+  timeEntries TimeEntry[]
+
+  @@unique([projectId, number])
+  @@index([columnId, position])
+  @@index([assigneeId])
+}
+
+model TaskComment {
+  id        String        @id @default(uuid()) @db.Uuid
+  taskId    String        @db.Uuid
+  authorId  String        @db.Uuid
+  parentId  String?       @db.Uuid
+  body      String
+  editedAt  DateTime?
+  deletedAt DateTime?
+  createdAt DateTime      @default(now())
+  task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User          @relation(fields: [authorId], references: [id])
+  parent    TaskComment?  @relation("Thread", fields: [parentId], references: [id])
+  replies   TaskComment[] @relation("Thread")
+
+  @@index([taskId, createdAt])
+}
+
+model TimeEntry {
+  id        String    @id @default(uuid()) @db.Uuid
+  taskId    String    @db.Uuid
+  userId    String    @db.Uuid
+  workDate  DateTime  @db.Date
+  minutes   Int       @default(0)
+  startedAt DateTime?
+  endedAt   DateTime?
+  /// At most one running entry per user (partial unique index in migration).
+  isRunning Boolean   @default(false)
+  note      String    @default("")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, workDate])
+  @@index([taskId])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String           @default("")
+  link      String           @default("")
+  entityId  String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([entityId, type])
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String?  @db.Uuid
+  actorId    String   @db.Uuid
+  entityType String
+  entityId   String
+  action     String
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now())
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor      User     @relation(fields: [actorId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([entityType, entityId])
+}

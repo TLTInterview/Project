@@ -1,0 +1,15 @@
+{
+  "name": "projecthub",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server ci && npm --prefix web ci",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm --prefix server run db:deploy",
+    "db:seed": "npm --prefix server run db:seed",
+    "db:seed:demo": "npm --prefix server run db:seed:demo",
+    "dev:server": "npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix web run typecheck",
+    "build": "npm --prefix server run build && npm --prefix web run build"
+  }
+}

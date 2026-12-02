@@ -1,0 +1,7 @@
+node_modules
+dist
+.env
+backups/
+deploy/certs/*
+!deploy/certs/.gitkeep
+*.log
