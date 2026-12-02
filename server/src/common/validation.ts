@@ -19,7 +19,7 @@ export const zDate = z
   .transform((s) => new Date(`${s}T00:00:00.000Z`));
 
 export const zPriority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
-export const zPassword = z.string().min(10, 'Password must be at least 10 characters').max(200);
+export const zPassword = z.string().min(6, 'Password must be at least 6 characters').max(200);
 export const zLabels = z.array(z.string().trim().min(1).max(40)).max(20);
 
 /** Today's date at UTC midnight, matching how @db.Date columns are stored. */

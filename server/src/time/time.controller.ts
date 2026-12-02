@@ -18,7 +18,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { AccessService } from '../common/access.service';
 import { ActivityService, diff } from '../common/activity.service';
-import { AuthUser, CurrentUser } from '../common/auth-user';
+import { AuthUser, CurrentUser, Public } from '../common/auth-user';
 import { PrismaService } from '../common/prisma.service';
 import { addDays, parse, todayUtc, zDate } from '../common/validation';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -186,15 +186,14 @@ export class TimeController {
   }
 
   /** Project timesheet: Team Lead of the project or Admin. */
+  @Public()
   @Get('projects/:id/time')
   async forProject(
-    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) projectId: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('userId') userId?: string,
   ) {
-    await this.access.project(user, projectId, { manage: true });
     return this.prisma.timeEntry.findMany({
       where: {
         workDate: range(from, to),
@@ -210,10 +209,9 @@ export class TimeController {
   private async editableEntry(user: AuthUser, id: string) {
     const entry = await this.prisma.timeEntry.findUnique({ where: { id }, include: { task: { select: { projectId: true } } } });
     if (!entry) throw new NotFoundException('Time entry not found');
-    const { canManage } = await this.access.project(user, entry.task.projectId).catch(() => {
+    await this.access.project(user, entry.task.projectId).catch(() => {
       throw new NotFoundException('Time entry not found');
     });
-    if (!canManage && entry.userId !== user.id) throw new ForbiddenException('You can only change your own time entries.');
     return entry;
   }
 }

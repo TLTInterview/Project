@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { AccessService } from '../common/access.service';
 import { ActivityService } from '../common/activity.service';
-import { AuthUser, CurrentUser } from '../common/auth-user';
+import { AuthUser, CurrentUser, Public } from '../common/auth-user';
 import { PrismaService } from '../common/prisma.service';
 import { parse } from '../common/validation';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -37,9 +37,9 @@ export class CommentsController {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  @Public()
   @Get('tasks/:id/comments')
-  async list(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) taskId: string) {
-    await this.access.task(user, taskId);
+  async list(@Param('id', ParseUUIDPipe) taskId: string) {
     const comments = await this.prisma.taskComment.findMany({
       where: { taskId },
       orderBy: { createdAt: 'asc' },

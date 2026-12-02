@@ -70,7 +70,7 @@ Test a restore into a scratch database regularly.
 |---|---|
 | Access rule: Employees never see a project or anything in it unless they are a member. Enforced on the server for every request. | `server/src/common/access.service.ts`. Every project, task, comment and time route goes through it. Non-members get a 404, so they can't tell the project exists. |
 | One role per user, Admin-only user management, deactivation keeps history | `server/src/users/users.controller.ts`. A role change is blocked while the user still leads projects or belongs to them. |
-| Login with hashing, session timeout, lockout | bcrypt passwords and server-side sessions with an idle timeout (default 30 min) and a maximum lifetime of 12 h. The account locks after 5 failed attempts. See `auth/`. |
+| Login with hashing, session timeout, lockout | bcrypt passwords and server-side sessions with a configurable idle timeout and maximum lifetime. The account locks after 5 failed attempts. See `auth/`. |
 | Password reset by an Admin, forced change on next sign-in | `POST /api/users/:id/reset-password` and the Account page |
 | Assignment flow: reassigning the lead revokes the old lead's access; removing a member flags their open tasks for reassignment | `server/src/projects/projects.controller.ts` |
 | Kanban: default columns; add, rename, reorder or remove columns (only when empty); WIP limits; any member can move any task | `server/src/projects` (columns), `server/src/tasks`, `web/src/pages/Board.tsx` |

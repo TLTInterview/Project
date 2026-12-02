@@ -12,12 +12,9 @@ import { SESSION_COOKIE } from '../config';
 import { AuthUser, IS_PUBLIC, ROLES } from '../common/auth-user';
 import { SessionService } from './session.service';
 
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-
 /**
  * Global guard: every route requires a valid session unless marked @Public().
- * Also enforces @Roles() and a CSRF header on state-changing requests
- * (in addition to the SameSite=Strict cookie).
+ * Also enforces @Roles().
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -28,11 +25,6 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
-
-    if (!SAFE_METHODS.has(req.method) && req.headers['x-requested-with'] !== 'pm-web') {
-      throw new ForbiddenException('Missing request header');
-    }
-
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
 

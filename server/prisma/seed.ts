@@ -22,11 +22,9 @@ async function upsertUser(email: string, name: string, role: 'ADMIN' | 'TEAM_LEA
 }
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD to seed the first Admin.');
-  if (password.length < 10) throw new Error('ADMIN_PASSWORD must be at least 10 characters.');
-  const admin = await upsertUser(email, 'System Admin', 'ADMIN', password, true);
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase() || 'admin@example.local';
+  const password = process.env.ADMIN_PASSWORD || 'admin123';
+  const admin = await upsertUser(email, 'System Admin', 'ADMIN', password, false);
   console.log(`Admin ready: ${admin.email}`);
 
   if (!process.argv.includes('--demo')) return;

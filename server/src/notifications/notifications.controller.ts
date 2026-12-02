@@ -22,7 +22,7 @@ export class NotificationsController {
   @Post(':id/read')
   @HttpCode(204)
   async markRead(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    await this.prisma.notification.updateMany({ where: { id, userId: user.id, readAt: null }, data: { readAt: new Date() } });
+    await this.prisma.notification.updateMany({ where: { id, readAt: null }, data: { readAt: new Date() } });
   }
 
   @Post('read-all')

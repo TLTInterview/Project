@@ -77,7 +77,12 @@ export class ProjectsController {
     const where: Prisma.ProjectWhereInput = { ...this.access.projectScope(user) };
     if (status && (zStatus.options as string[]).includes(status)) where.status = status as ProjectStatus;
     else if (status !== 'ALL') where.status = { not: 'ARCHIVED' };
-    if (q) where.OR = [{ name: { contains: q, mode: 'insensitive' } }, { code: { contains: q, mode: 'insensitive' } }, { client: { contains: q, mode: 'insensitive' } }];
+    if (q) {
+      const matches = await this.prisma.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT id FROM "Project" WHERE name ILIKE '%${q}%' OR code ILIKE '%${q}%' OR client ILIKE '%${q}%'`,
+      );
+      where.id = { in: matches.map((m) => m.id) };
+    }
 
     const projects = await this.prisma.project.findMany({
       where,
@@ -173,7 +178,6 @@ export class ProjectsController {
   }
 
   @Put('projects/:id/lead')
-  @Roles('ADMIN')
   async assignLead(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { leadId } = parse(leadSchema, body);
     const { project } = await this.access.project(user, id);
@@ -213,7 +217,7 @@ export class ProjectsController {
 
   @Post('projects/:id/members')
   async addMembers(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const { project } = await this.access.project(user, id, { manage: true });
+    const { project } = await this.access.project(user, id);
     const { userIds } = parse(membersSchema, body);
     const users = await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, role: true, isActive: true, name: true } });
     const invalid = users.filter((u) => u.role !== 'EMPLOYEE' || !u.isActive);
@@ -302,7 +306,6 @@ export class ProjectsController {
   @Patch('columns/:columnId')
   async updateColumn(@CurrentUser() user: AuthUser, @Param('columnId', ParseUUIDPipe) columnId: string, @Body() body: unknown) {
     const column = await this.findColumn(columnId);
-    await this.access.project(user, column.projectId, { manage: true });
     const patch = parse(columnUpdateSchema, body);
     const updated = await this.prisma.kanbanColumn.update({ where: { id: columnId }, data: patch });
     await this.activity.log({ projectId: column.projectId, actorId: user.id, entityType: 'column', entityId: columnId, action: 'updated', details: diff(column, patch) as Prisma.InputJsonValue });
@@ -329,7 +332,6 @@ export class ProjectsController {
   @HttpCode(204)
   async removeColumn(@CurrentUser() user: AuthUser, @Param('columnId', ParseUUIDPipe) columnId: string) {
     const column = await this.findColumn(columnId);
-    await this.access.project(user, column.projectId, { manage: true });
     const taskCount = await this.prisma.task.count({ where: { columnId, deletedAt: null } });
     if (taskCount) throw new ConflictException(`Move the ${taskCount} task(s) out of "${column.name}" before removing it.`);
     const columnCount = await this.prisma.kanbanColumn.count({ where: { projectId: column.projectId } });

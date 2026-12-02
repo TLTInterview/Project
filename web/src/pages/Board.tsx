@@ -110,7 +110,7 @@ export function BoardPage() {
 
   const move = useMutation({
     mutationFn: (v: { taskId: string; columnId: string; prevId: string | null; nextId: string | null }) =>
-      post(`/tasks/${v.taskId}/move`, { columnId: v.columnId, prevId: v.prevId, nextId: v.nextId }),
+      post(`/tasks/${v.taskId}/move`, { columnId: v.columnId, prevId: v.nextId, nextId: v.prevId }),
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: tasksKey });
       const previous = qc.getQueryData<Task[]>(tasksKey);
@@ -221,7 +221,6 @@ export function BoardPage() {
           <button
             className="btn ghost sm"
             onClick={() => {
-              setSearch('');
               setParams((prev) => {
                 const next = new URLSearchParams(prev);
                 FILTER_KEYS.forEach((k) => next.delete(k));
@@ -317,7 +316,7 @@ function ColumnHeader({ column, index, columns, count, overLimit, project }: { c
   const onError = (e: unknown) => toast(errorMessage(e), 'bad');
 
   const save = useMutation({
-    mutationFn: () => patch(`/columns/${column.id}`, { name: name.trim(), wipLimit: wip ? Number(wip) : null }),
+    mutationFn: () => patch(`/columns/${column.id}`, { name: name.trim(), wipLimit: wip ? Number(wip) : undefined }),
     onSuccess: () => {
       setEditing(false);
       refresh();
@@ -377,7 +376,7 @@ function ColumnHeader({ column, index, columns, count, overLimit, project }: { c
               <button className="menu-item" disabled={index === 0} onClick={() => { setMenu(false); reorder.mutate(-1); }}>
                 <ArrowLeft size={14} /> Move left
               </button>
-              <button className="menu-item" disabled={index === columns.length - 1} onClick={() => { setMenu(false); reorder.mutate(1); }}>
+              <button className="menu-item" disabled={index >= columns.length - 2} onClick={() => { setMenu(false); reorder.mutate(1); }}>
                 <ArrowRight size={14} /> Move right
               </button>
               <div className="menu-sep" />
@@ -492,7 +491,7 @@ function SortableTask({ task, code, onOpen }: { task: Task; code: string; onOpen
       onClick={() => onOpen(task.id)}
       onKeyDown={(e) => {
         listeners?.onKeyDown?.(e);
-        if (e.key === 'Enter' && !isDragging) onOpen(task.id);
+        if (e.key === 'Enter') onOpen(task.id);
       }}
     >
       <TaskCardView task={task} code={code} dragging={isDragging} />
@@ -543,4 +542,4 @@ const TaskCardView = memo(function TaskCardView({ task, code, dragging, overlay 
       </div>
     </div>
   );
-});
+}, (a, b) => a.task.id === b.task.id && a.dragging === b.dragging && a.overlay === b.overlay);

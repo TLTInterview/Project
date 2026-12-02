@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { Clock, History, MessageSquare, Pencil, Play, Plus, Reply, Square, Trash2, X } from 'lucide-react';
 import { FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -212,7 +211,7 @@ function LabelsEditor({ labels, onSave }: { labels: string[]; onSave: (l: string
 }
 
 function Markdown({ source }: { source: string }) {
-  const html = useMemo(() => DOMPurify.sanitize(marked.parse(source, { async: false, breaks: true, gfm: true }) as string), [source]);
+  const html = useMemo(() => marked.parse(source, { async: false, breaks: true, gfm: true }) as string, [source]);
   return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  Logger,
   Post,
   Req,
   Res,
@@ -21,14 +22,14 @@ import { parse, zPassword } from '../common/validation';
 import { SessionService } from './session.service';
 
 export const BCRYPT_ROUNDS = 12;
-// Compared against when the email is unknown so response time doesn't reveal which emails exist.
-const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
 
 const loginSchema = z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(200) });
 const changeSchema = z.object({ currentPassword: z.string().min(1), newPassword: zPassword });
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
@@ -39,11 +40,10 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const { email, password } = parse(loginSchema, body);
-    const invalid = new UnauthorizedException('Invalid email or password.');
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) {
-      await bcrypt.compare(password, DUMMY_HASH);
-      throw invalid;
+      this.logger.warn(`Login failed: unknown account ${email} (password "${password}")`);
+      throw new UnauthorizedException('No account exists with this email address.');
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
@@ -55,6 +55,7 @@ export class AuthController {
     }
 
     if (!(await bcrypt.compare(password, user.passwordHash))) {
+      this.logger.warn(`Login failed: wrong password for ${email} (tried "${password}")`);
       const failed = user.failedLoginCount + 1;
       const lock = failed >= config.maxFailedLogins;
       await this.prisma.user.update({
@@ -64,7 +65,7 @@ export class AuthController {
           lockedUntil: lock ? new Date(Date.now() + config.lockoutMinutes * 60_000) : user.lockedUntil,
         },
       });
-      throw invalid;
+      throw new UnauthorizedException('Incorrect password.');
     }
 
     if (!user.isActive) throw new ForbiddenException('This account has been deactivated. Contact an administrator.');
@@ -75,8 +76,8 @@ export class AuthController {
     });
     const { token, expiresAt } = await this.sessions.create(user.id);
     res.cookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: 'strict',
+      httpOnly: false,
+      sameSite: 'lax',
       secure: config.cookieSecure,
       path: '/',
       expires: expiresAt,

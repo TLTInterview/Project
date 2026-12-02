@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
@@ -69,16 +70,12 @@ export class UsersController {
     });
   }
 
-  /** Active users of a role, for pickers. Admins pick leads; leads and admins pick employees. */
+  /** Active users, optionally filtered by role, for pickers. */
   @Get('directory')
-  @Roles('ADMIN', 'TEAM_LEAD')
-  directory(@CurrentUser() user: AuthUser, @Query('role') role?: string) {
-    const wanted = role === 'TEAM_LEAD' && user.role === 'ADMIN' ? 'TEAM_LEAD' : 'EMPLOYEE';
-    return this.prisma.user.findMany({
-      where: { role: wanted, isActive: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, email: true },
-    });
+  directory(@Query('role') role?: string) {
+    const where: Prisma.UserWhereInput = { isActive: true };
+    if (role && (zRole.options as string[]).includes(role)) where.role = role as Role;
+    return this.prisma.user.findMany({ where, orderBy: { name: 'asc' } });
   }
 
   @Post()
@@ -106,14 +103,15 @@ export class UsersController {
     }
   }
 
+  /** Admins can edit anyone; users can update their own profile. */
   @Patch(':id')
-  @Roles('ADMIN')
   async update(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    if (actor.role !== 'ADMIN' && actor.id !== id) throw new ForbiddenException('You do not have permission to do this.');
     const patch = parse(updateSchema, body);
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
 
-    if (id === actor.id && (patch.role && patch.role !== 'ADMIN' || patch.isActive === false)) {
+    if (actor.role === 'ADMIN' && id === actor.id && (patch.role && patch.role !== 'ADMIN' || patch.isActive === false)) {
       throw new BadRequestException('You cannot remove your own Admin role or deactivate yourself.');
     }
 

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ActivityController } from './activity/activity.controller';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { SessionService } from './auth/session.service';
@@ -30,6 +31,7 @@ import { UsersController } from './users/users.controller';
     TimeController,
     NotificationsController,
     DashboardController,
+    ActivityController,
   ],
   providers: [
     PrismaService,

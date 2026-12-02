@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -136,16 +137,17 @@ export class TasksController {
 
   @Get('tasks/:id')
   async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    const { canManage } = await this.access.task(user, id);
-    const task = await this.prisma.task.findUniqueOrThrow({
-      where: { id },
+    const task = await this.prisma.task.findFirst({
+      where: { id, deletedAt: null },
       include: {
-        project: { select: { id: true, code: true, name: true } },
+        project: { select: { id: true, code: true, name: true, leadId: true } },
         column: { select: { id: true, name: true } },
         assignee: person,
         reporter: person,
       },
     });
+    if (!task) throw new NotFoundException('Task not found');
+    const canManage = user.role === 'ADMIN' || task.project.leadId === user.id;
     return { ...task, permissions: { canDelete: canManage || task.reporterId === user.id } };
   }
 

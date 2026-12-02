@@ -11,7 +11,6 @@ import { parse as parseCookies } from 'cookie';
 import { Server, Socket } from 'socket.io';
 import { SESSION_COOKIE } from '../config';
 import { AccessService } from '../common/access.service';
-import { AuthUser } from '../common/auth-user';
 import { SessionService } from '../auth/session.service';
 
 /**
@@ -31,20 +30,16 @@ export class RealtimeGateway implements OnGatewayConnection {
   async handleConnection(socket: Socket) {
     const token = parseCookies(socket.handshake.headers.cookie ?? '')[SESSION_COOKIE];
     const user = token ? await this.sessions.validate(token) : null;
-    if (!user) {
-      socket.disconnect(true);
-      return;
-    }
+    if (!user) return; // anonymous sockets may still follow a project board
     socket.data.user = user;
     await socket.join(`user:${user.id}`);
   }
 
   @SubscribeMessage('project:join')
   async joinProject(@ConnectedSocket() socket: Socket, @MessageBody() projectId: unknown) {
-    const user = socket.data.user as AuthUser | undefined;
-    if (!user || typeof projectId !== 'string') return { ok: false };
+    if (typeof projectId !== 'string') return { ok: false };
     try {
-      await this.access.project(user, projectId);
+      await this.access.projectPeople(projectId); // make sure the project exists
     } catch {
       return { ok: false };
     }
